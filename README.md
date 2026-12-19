@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
@@ -30,3 +31,7 @@ If you are developing a production application, we recommend enabling type-aware
 ```
 
 See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+=======
+# Mosamukta_AI
+Mosamukta AI is an AI-powered fraud awareness and protection platform that detects scams, verifies suspicious links, analyzes fraud reports, and empowers people to stay safe from online financial fraud.
+>>>>>>> 9f75ee569e5613525b07545e7c8ff3839fb6b2dc
