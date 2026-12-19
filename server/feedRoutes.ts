@@ -1,7 +1,7 @@
 import express from 'express';
-import { analyzeFeedStoryWithGroq } from './feedAiService';
-import { FeedExternalManager } from './feedExternalService';
-import { detectSensitivePii } from './feedPrivacy';
+import { analyzeFeedStoryWithGroq } from './feedAiService.js';
+import { FeedExternalManager } from './feedExternalService.js';
+import { detectSensitivePii } from './feedPrivacy.js';
 import {
   CONTACT_METHODS,
   FeedStore,
@@ -10,8 +10,8 @@ import {
   type FeedCommentRecord,
   type FeedPostRecord,
   type FraudCategory,
-} from './feedStore';
-import { sanitizeText, validateImageDataUrl } from './groqService';
+} from './feedStore.js';
+import { sanitizeText, validateImageDataUrl } from './groqService.js';
 
 export interface PublicFeedComment {
   id: string;

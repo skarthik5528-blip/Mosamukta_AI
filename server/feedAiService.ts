@@ -3,8 +3,8 @@ import {
   getConfiguredModels,
   sanitizeText,
   type GroqServiceResult,
-} from './groqService';
-import { identifyMessageLanguages } from './languageService';
+} from './groqService.js';
+import { identifyMessageLanguages } from './languageService.js';
 
 export interface FeedAiAnalysisResult {
   suggested_category: string;

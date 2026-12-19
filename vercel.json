@@ -3,13 +3,14 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "functions": {
-    "api/index.ts": {
+    "api/**/*.ts": {
       "maxDuration": 30
     }
   },
   "rewrites": [
+    { "source": "/api/health", "destination": "/api/health" },
+    { "source": "/health", "destination": "/api/health" },
     { "source": "/api/(.*)", "destination": "/api" },
-    { "source": "/health", "destination": "/api" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

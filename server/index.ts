@@ -1,9 +1,12 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
+if (!process.env.VERCEL) {
+  dotenv.config();
+}
 import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
-import { chatAssistantService } from './chatService';
-import { createFeedRouter } from './feedRoutes';
+import { chatAssistantService } from './chatService.js';
+import { createFeedRouter } from './feedRoutes.js';
 import {
   combinedAnalysisService,
   getConfiguredModels,
@@ -13,12 +16,12 @@ import {
   messageAnalysisService,
   sanitizeText,
   testGroqConnection,
-} from './groqService';
+} from './groqService.js';
 import {
   INVALID_MESSAGE_USER_PROMPT,
   validateMessageRelevance,
-} from './messageRelevanceService';
-import type { UILanguage } from '../src/types/analysis';
+} from './messageRelevanceService.js';
+import type { UILanguage } from '../src/types/analysis.js';
 
 function parseUiLang(raw: unknown): UILanguage {
   const s = String(raw || 'en');

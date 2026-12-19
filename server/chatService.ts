@@ -4,9 +4,9 @@ import {
   sanitizeText,
   validateImageDataUrl,
   type GroqServiceResult,
-} from './groqService';
-import { identifyMessageLanguages } from './languageService';
-import type { UILanguage } from '../src/types/analysis';
+} from './groqService.js';
+import { identifyMessageLanguages } from './languageService.js';
+import type { UILanguage } from '../src/types/analysis.js';
 
 export interface ChatHistoryTurn {
   role: 'user' | 'assistant';

@@ -1,5 +1,5 @@
-import { callGroqChat, getConfiguredModels, isGroqKeyConfigured } from './groqService';
-import type { FraudCategory } from './feedStore';
+import { callGroqChat, getConfiguredModels, isGroqKeyConfigured } from './groqService.js';
+import type { FraudCategory } from './feedStore.js';
 
 export type FeedSourcePlatform = 'Google / News' | 'Instagram';
 
