@@ -8,6 +8,14 @@ const LANG_CODES: Record<UILanguage, string[]> = {
   ta: ['ta-IN', 'ta'],
 };
 
+export const LANGUAGE_DISPLAY_NAMES: Record<UILanguage, string> = {
+  en: 'English',
+  kn: 'Kannada',
+  hi: 'Hindi',
+  te: 'Telugu',
+  ta: 'Tamil',
+};
+
 const FEMALE_VOICE_HINTS = [
   'female',
   'woman',
@@ -54,6 +62,36 @@ const MALE_VOICE_HINTS = [
   'alex',
   'rishi',
 ];
+
+/**
+ * Detects the dominant regional script in text (Hindi, Telugu, Kannada, Tamil)
+ * so TTS and chat stay synchronized with the actual response/input language.
+ */
+export function detectSpeechLanguage(text: string, preferredLang: UILanguage): UILanguage {
+  if (!text) return preferredLang;
+
+  const counts: Array<{ lang: UILanguage; count: number }> = [
+    { lang: 'hi', count: (text.match(/[\u0900-\u097F]/g) || []).length },
+    { lang: 'te', count: (text.match(/[\u0C00-\u0C7F]/g) || []).length },
+    { lang: 'kn', count: (text.match(/[\u0C80-\u0CFF]/g) || []).length },
+    { lang: 'ta', count: (text.match(/[\u0B80-\u0BFF]/g) || []).length },
+  ];
+
+  counts.sort((a, b) => b.count - a.count);
+  if (counts[0].count >= 2) {
+    return counts[0].lang;
+  }
+  return preferredLang;
+}
+
+function cleanTextForSpeech(text: string): string {
+  return text
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/[*_`#>~]/g, ' ')
+    .replace(/\[(.*?)\]\(.*?\)/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
 function scoreVoice(voice: SpeechSynthesisVoice, targetLangs: string[]): number {
   const vLang = voice.lang.toLowerCase();
@@ -110,17 +148,8 @@ export function selectFemaleVoice(
     }
   }
 
-  // Fallback to an English-India female voice if regional voice isn't installed on OS
-  if (!bestVoice && uiLang !== 'en') {
-    for (const voice of voices) {
-      const s = scoreVoice(voice, LANG_CODES.en);
-      if (s > bestScore) {
-        bestScore = s;
-        bestVoice = voice;
-      }
-    }
-  }
-
+  // Do NOT silently fall back to English when a regional language voice is missing;
+  // callers handle missing voices with an explicit fallback message.
   return bestVoice;
 }
 
@@ -145,24 +174,53 @@ function getVoicesSync(): SpeechSynthesisVoice[] {
   return cachedVoices;
 }
 
+export interface SpeakResult {
+  voiceName: string | null;
+  spokenLang: UILanguage;
+  voiceUnavailable: boolean;
+  fallbackMessage?: string;
+}
+
 export function speakInFemaleVoice(
   text: string,
   uiLang: UILanguage,
   onEnd?: () => void
-): { voiceName: string | null } {
+): SpeakResult {
+  const targetLang = detectSpeechLanguage(text, uiLang);
+
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
     onEnd?.();
-    return { voiceName: null };
+    return {
+      voiceName: null,
+      spokenLang: targetLang,
+      voiceUnavailable: true,
+      fallbackMessage: 'Text-to-speech is not supported in this browser.',
+    };
   }
 
   if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
     window.speechSynthesis.cancel();
   }
-  const voices = getVoicesSync();
-  const chosen = selectFemaleVoice(voices, uiLang);
 
-  const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = LANG_CODES[uiLang][0];
+  const voices = getVoicesSync();
+  const chosen = selectFemaleVoice(voices, targetLang);
+
+  // If browser reports available voices and none match the target language,
+  // inform the user clearly instead of silently speaking English.
+  if (voices.length > 0 && !chosen) {
+    onEnd?.();
+    const langLabel = LANGUAGE_DISPLAY_NAMES[targetLang] || targetLang;
+    return {
+      voiceName: null,
+      spokenLang: targetLang,
+      voiceUnavailable: true,
+      fallbackMessage: `No ${langLabel} voice is available in your browser/OS. Please install a ${langLabel} speech voice or read the ${langLabel} text on screen.`,
+    };
+  }
+
+  const spokenText = cleanTextForSpeech(text);
+  const utterance = new SpeechSynthesisUtterance(spokenText);
+  utterance.lang = chosen?.lang || LANG_CODES[targetLang][0];
   if (chosen) {
     utterance.voice = chosen;
   }
@@ -173,7 +231,11 @@ export function speakInFemaleVoice(
   utterance.onerror = () => onEnd?.();
 
   window.speechSynthesis.speak(utterance);
-  return { voiceName: chosen?.name ?? null };
+  return {
+    voiceName: chosen?.name ?? null,
+    spokenLang: targetLang,
+    voiceUnavailable: false,
+  };
 }
 
 export function stopSpeaking(): void {

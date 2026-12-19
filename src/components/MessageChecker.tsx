@@ -129,7 +129,11 @@ export const MessageChecker: React.FC<MessageCheckerProps> = ({
       ...result.recommended_actions,
     ];
     setIsSpeaking(true);
-    speakInFemaleVoice(parts.join(' '), uiLang, () => setIsSpeaking(false));
+    const res = speakInFemaleVoice(parts.join(' '), uiLang, () => setIsSpeaking(false));
+    if (res.voiceUnavailable && res.fallbackMessage) {
+      setIsSpeaking(false);
+      setErrorMsg(res.fallbackMessage);
+    }
   };
 
   const riskStyle = result ? getRiskStyle(result.risk_level) : null;

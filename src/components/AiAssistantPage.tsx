@@ -19,10 +19,13 @@ import {
   Square,
   Trash2,
   User,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { extractDocumentText, formatFileSize, type ExtractedDocument } from '../services/documentExtractor';
 import { sendChatMessageToGroqApi, type ChatTurn } from '../services/groqClient';
+import { detectSpeechLanguage, speakInFemaleVoice, stopSpeaking } from '../services/voiceService';
 import type { UILanguage } from '../types/analysis';
 import { CameraCaptureModal } from './CameraCaptureModal';
 import { MarkdownRenderer } from './MarkdownRenderer';
@@ -128,7 +131,9 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
   const [voiceLang, setVoiceLang] = useState<UILanguage>(uiLang);
   const [isListening, setIsListening] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const lastInputWasVoiceRef = useRef(false);
 
   const [isSending, setIsSending] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -159,9 +164,14 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
   }, [inputText]);
 
   useEffect(() => {
+    setVoiceLang(uiLang);
+  }, [uiLang]);
+
+  useEffect(() => {
     return () => {
       recognitionRef.current?.stop();
       abortControllerRef.current?.abort();
+      stopSpeaking();
     };
   }, []);
 
@@ -279,6 +289,7 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
       rec.onresult = (event) => {
         const transcript = event.results?.[0]?.[0]?.transcript || '';
         if (transcript) {
+          lastInputWasVoiceRef.current = true;
           setInputText((prev) => (prev ? `${prev} ${transcript}` : transcript));
         }
       };
@@ -303,6 +314,23 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
     }
   };
 
+  const handleToggleSpeak = (msgId: string, content: string, langOverride?: UILanguage) => {
+    setVoiceError(null);
+    if (speakingMsgId === msgId) {
+      stopSpeaking();
+      setSpeakingMsgId(null);
+      return;
+    }
+    setSpeakingMsgId(msgId);
+    const res = speakInFemaleVoice(content, langOverride || voiceLang, () =>
+      setSpeakingMsgId(null)
+    );
+    if (res.voiceUnavailable && res.fallbackMessage) {
+      setSpeakingMsgId(null);
+      setVoiceError(res.fallbackMessage);
+    }
+  };
+
   const handleSend = async (
     overrideText?: string,
     isRetry = false,
@@ -313,6 +341,13 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
     const docToSend = retryPayload ? retryPayload.doc : attachedDoc;
 
     if ((!text && !imgToSend && !docToSend) || isSending) return;
+
+    const effectiveLang = detectSpeechLanguage(text, voiceLang);
+    if (effectiveLang !== voiceLang) {
+      setVoiceLang(effectiveLang);
+    }
+    const shouldAutoSpeak = lastInputWasVoiceRef.current;
+    lastInputWasVoiceRef.current = false;
 
     setErrorMsg(null);
     setShowAttachMenu(false);
@@ -365,7 +400,7 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
         imageDataUrl: imgToSend?.dataUrl,
         documentText: docToSend?.extractedText,
         documentName: docToSend?.fileName,
-        uiLang,
+        uiLang: effectiveLang,
         signal: controller.signal,
       });
 
@@ -376,16 +411,20 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
         return;
       }
 
+      const replyId = `a-${Date.now()}`;
       updateActiveMessages((prev) => [
         ...prev,
         {
-          id: `a-${Date.now()}`,
+          id: replyId,
           role: 'assistant',
           content: res.reply!,
           timestamp: formatTime(),
         },
       ]);
       setLastRequestPayload(null);
+      if (shouldAutoSpeak) {
+        handleToggleSpeak(replyId, res.reply, effectiveLang);
+      }
     } finally {
       abortControllerRef.current = null;
       setIsSending(false);
@@ -647,6 +686,24 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
 
                       {!isUser && (
                         <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleSpeak(msg.id, msg.content)}
+                            className="inline-flex items-center gap-1 text-[11px] text-slate-500 hover:text-slate-800 cursor-pointer"
+                          >
+                            {speakingMsgId === msg.id ? (
+                              <>
+                                <VolumeX className="w-3 h-3 text-rose-600" />
+                                Stop
+                              </>
+                            ) : (
+                              <>
+                                <Volume2 className="w-3 h-3 text-[#4F6F52]" />
+                                Speak
+                              </>
+                            )}
+                          </button>
+
                           <button
                             type="button"
                             onClick={() => void handleCopyResponse(msg.id, msg.content)}
