@@ -71,17 +71,20 @@ export interface ChatApiResponse {
 
 export function getApiBaseUrl(): string {
   const configured = import.meta.env?.VITE_API_BASE_URL?.trim();
-  if (!configured) return '';
-  // In Vite dev on localhost:5173, prefer same-origin /api proxy if pointing to localhost:8787
-  if (
-    typeof window !== 'undefined' &&
-    window.location.hostname === 'localhost' &&
-    window.location.port === '5173' &&
-    configured === 'http://localhost:8787'
-  ) {
-    return '';
+  if (configured) {
+    if (
+      typeof window !== 'undefined' &&
+      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') &&
+      (window.location.port === '5173' || window.location.port === '4173') &&
+      (configured === 'http://localhost:8787' || configured === 'http://127.0.0.1:8787')
+    ) {
+      return '';
+    }
+    return configured.replace(/\/+$/, '');
   }
-  return configured.replace(/\/+$/, '');
+
+  // In production (single Render Web Service) or Vite dev/preview proxy, use relative /api paths
+  return '';
 }
 
 export function getPublicWebsiteUrl(): string {
@@ -153,20 +156,31 @@ async function postGroqEndpoint<T>(
   endpoint: string,
   payload: Record<string, unknown>
 ): Promise<GroqApiResponse<T>> {
+  const targetUrl = `${getApiBaseUrl()}${endpoint}`;
   try {
-    const res = await fetch(`${getApiBaseUrl()}${endpoint}`, {
+    const res = await fetch(targetUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
 
-    const json = (await res.json()) as GroqApiResponse<T>;
+    let json: GroqApiResponse<T> | null = null;
+    try {
+      json = (await res.json()) as GroqApiResponse<T>;
+    } catch {
+      return {
+        ok: false,
+        code: 'GROQ_UNAVAILABLE',
+        error: `Backend API returned HTTP ${res.status} (non-JSON response) from ${targetUrl}. Ensure the backend server is running or VITE_API_BASE_URL is configured.`,
+      };
+    }
+
     if (!res.ok || !json.ok || !json.data) {
       return {
         ok: false,
         code: json.code || 'GROQ_UNAVAILABLE',
         category: json.category,
-        error: json.error || 'Groq AI analysis unavailable. Check backend configuration.',
+        error: json.error || `Backend returned HTTP ${res.status}. Check backend configuration.`,
         rateLimitInfo: json.rateLimitInfo,
       };
     }
@@ -176,7 +190,7 @@ async function postGroqEndpoint<T>(
     return {
       ok: false,
       code: 'GROQ_UNAVAILABLE',
-      error: 'Backend server is unreachable. Ensure the backend is running (`npm run server`).',
+      error: `Backend server is unreachable at ${targetUrl || '/api'}. Ensure the backend is running (npm run server).`,
     };
   }
 }
@@ -241,8 +255,9 @@ export interface ChatRequestOptions {
 export async function sendChatMessageToGroqApi(
   options: ChatRequestOptions
 ): Promise<ChatApiResponse> {
+  const targetUrl = `${getApiBaseUrl()}/api/ai/chat`;
   try {
-    const res = await fetch(`${getApiBaseUrl()}/api/ai/chat`, {
+    const res = await fetch(targetUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -255,12 +270,21 @@ export async function sendChatMessageToGroqApi(
       }),
       signal: options.signal,
     });
-    const json = (await res.json()) as ChatApiResponse;
+    let json: ChatApiResponse | null = null;
+    try {
+      json = (await res.json()) as ChatApiResponse;
+    } catch {
+      return {
+        success: false,
+        code: 'GROQ_UNAVAILABLE',
+        error: `Backend API returned HTTP ${res.status} (non-JSON response). Ensure the backend server is running.`,
+      };
+    }
     if (!res.ok || !json.success || !json.reply) {
       return {
         success: false,
         code: json.code || 'GROQ_UNAVAILABLE',
-        error: json.error || 'Groq AI Assistant is currently unavailable.',
+        error: json.error || 'AI Assistant is currently unavailable.',
       };
     }
     return json;
@@ -275,7 +299,7 @@ export async function sendChatMessageToGroqApi(
     return {
       success: false,
       code: 'GROQ_UNAVAILABLE',
-      error: 'Backend server is unreachable. Ensure the backend is running.',
+      error: `Backend server is unreachable at ${targetUrl}. Ensure the backend is running (npm run server).`,
     };
   }
 }

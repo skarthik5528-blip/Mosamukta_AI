@@ -70,7 +70,7 @@ Respond ONLY with valid JSON:
   );
 
   if (!raw.ok || !raw.data) {
-    return raw as GroqServiceResult<FeedAiAnalysisResult>;
+    return raw as unknown as GroqServiceResult<FeedAiAnalysisResult>;
   }
 
   const d = raw.data;

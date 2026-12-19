@@ -1,5 +1,7 @@
 node_modules
 dist
+dist-server
+__pycache__
 /data/
 .env
 *.local

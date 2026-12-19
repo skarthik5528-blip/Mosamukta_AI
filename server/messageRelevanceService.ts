@@ -84,7 +84,7 @@ Respond ONLY with valid JSON:
   );
 
   if (!res.ok || !res.data) {
-    return res as GroqServiceResult<RelevanceValidationResult>;
+    return res as unknown as GroqServiceResult<RelevanceValidationResult>;
   }
 
   const rawCat = String(res.data.category || '').toUpperCase().trim() as RelevanceCategory;

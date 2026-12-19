@@ -609,7 +609,7 @@ Respond ONLY with valid JSON:
     fetchImpl
   );
 
-  if (!raw.ok || !raw.data) return raw as GroqServiceResult<GroqMessageAnalysisResponse>;
+  if (!raw.ok || !raw.data) return raw as unknown as GroqServiceResult<GroqMessageAnalysisResponse>;
   const d = raw.data;
   if (typeof d.summary !== 'string' && !Array.isArray(d.reasoning)) {
     return {
@@ -705,7 +705,7 @@ Respond ONLY with valid JSON:
     fetchImpl
   );
 
-  if (!raw.ok || !raw.data) return raw as GroqServiceResult<GroqLinkAnalysisResponse>;
+  if (!raw.ok || !raw.data) return raw as unknown as GroqServiceResult<GroqLinkAnalysisResponse>;
   const d = raw.data;
 
   return {
@@ -824,7 +824,7 @@ Respond ONLY with valid JSON:
     fetchImpl
   );
 
-  if (!raw.ok || !raw.data) return raw as GroqServiceResult<GroqImageAnalysisResponse>;
+  if (!raw.ok || !raw.data) return raw as unknown as GroqServiceResult<GroqImageAnalysisResponse>;
   const d = raw.data;
 
   const rawCat = String(d.image_category || '').toUpperCase().trim() as ImageCategory;
@@ -993,7 +993,7 @@ Respond ONLY with valid JSON:
     fetchImpl
   );
 
-  if (!raw.ok || !raw.data) return raw as GroqServiceResult<GroqCombinedAnalysisResponse>;
+  if (!raw.ok || !raw.data) return raw as unknown as GroqServiceResult<GroqCombinedAnalysisResponse>;
   const d = raw.data;
 
   return {

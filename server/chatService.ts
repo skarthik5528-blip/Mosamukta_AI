@@ -151,7 +151,7 @@ STRICT SAFETY RULES:
   );
 
   if (!raw.ok || !raw.data) {
-    return raw as GroqServiceResult<ChatAssistantResponse>;
+    return raw as unknown as GroqServiceResult<ChatAssistantResponse>;
   }
 
   const reply = typeof raw.data.text === 'string' ? raw.data.text.trim() : '';
