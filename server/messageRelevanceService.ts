@@ -79,7 +79,7 @@ Respond ONLY with valid JSON:
         content: `Classify relevance:\n<<<UNTRUSTED_MESSAGE>>>\n${cleaned}\n<<<END_UNTRUSTED_MESSAGE>>>`,
       },
     ],
-    { timeoutMs: 15000, maxTokens: 150, jsonMode: true },
+    { timeoutMs: 15000, maxTokens: 400, jsonMode: true },
     fetchImpl
   );
 

@@ -418,7 +418,42 @@ export async function callGroqChat(
   const jsonMode = options.jsonMode ?? true;
   const temperature = options.temperature ?? 0.1;
 
-  const executeOnce = async (tokenBudget: number): Promise<{
+function extractJsonObject(raw: string): Record<string, unknown> | null {
+  const trimmed = raw.trim();
+  const tryParse = (candidate: string): Record<string, unknown> | null => {
+    try {
+      const parsed = JSON.parse(candidate) as unknown;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+    } catch {
+      // Ignore parse error and try next extraction strategy
+    }
+    return null;
+  };
+
+  const direct = tryParse(trimmed);
+  if (direct) return direct;
+
+  const fenceMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenceMatch?.[1]) {
+    const fenced = tryParse(fenceMatch[1].trim());
+    if (fenced) return fenced;
+  }
+
+  const firstBrace = trimmed.indexOf('{');
+  const lastBrace = trimmed.lastIndexOf('}');
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
+    return tryParse(trimmed.slice(firstBrace, lastBrace + 1));
+  }
+
+  return null;
+}
+
+  const executeOnce = async (
+    tokenBudget: number,
+    useJsonObjectFormat: boolean
+  ): Promise<{
     ok: boolean;
     status: number;
     code?: GroqErrorCode;
@@ -438,7 +473,7 @@ export async function callGroqChat(
         stream: false,
         messages,
       };
-      if (jsonMode) {
+      if (useJsonObjectFormat) {
         payload.response_format = { type: 'json_object' };
       }
 
@@ -494,7 +529,21 @@ export async function callGroqChat(
     }
   };
 
-  let attempt = await executeOnce(maxTokens);
+  let usedJsonObjectFormat = jsonMode;
+  let attempt = await executeOnce(maxTokens, usedJsonObjectFormat);
+
+  // If Groq rejects response_format=json_object (HTTP 400 json_validate_failed / Failed to generate JSON),
+  // retry once without response_format and with larger token budget, then extract JSON safely.
+  if (
+    !attempt.ok &&
+    usedJsonObjectFormat &&
+    attempt.status === 400 &&
+    /failed to generate json|json_validate_failed|failed_generation/i.test(attempt.errorMessage || '')
+  ) {
+    usedJsonObjectFormat = false;
+    attempt = await executeOnce(Math.max(1024, maxTokens * 2), false);
+  }
+
   if (!attempt.ok) {
     return {
       ok: false,
@@ -507,7 +556,7 @@ export async function callGroqChat(
 
   // If a reasoning model spent all tokens on reasoning and returned empty content, retry once with larger budget
   if (!attempt.content?.trim() && (attempt.reasoning || attempt.finishReason === 'length')) {
-    attempt = await executeOnce(Math.max(256, maxTokens * 2));
+    attempt = await executeOnce(Math.max(512, maxTokens * 2), usedJsonObjectFormat);
     if (!attempt.ok) {
       return {
         ok: false,
@@ -534,13 +583,8 @@ export async function callGroqChat(
     return { ok: true, status: 200, rateLimitInfo: attempt.rateLimitInfo, data: { text: rawContent } };
   }
 
-  try {
-    const parsed = JSON.parse(rawContent) as Record<string, unknown>;
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      throw new Error('Not a JSON object');
-    }
-    return { ok: true, status: 200, rateLimitInfo: attempt.rateLimitInfo, data: parsed };
-  } catch {
+  const parsed = extractJsonObject(rawContent);
+  if (!parsed) {
     return {
       ok: false,
       status: 502,
@@ -549,6 +593,7 @@ export async function callGroqChat(
       errorMessage: 'Groq returned malformed JSON output.',
     };
   }
+  return { ok: true, status: 200, rateLimitInfo: attempt.rateLimitInfo, data: parsed };
 }
 
 export async function messageAnalysisService(
