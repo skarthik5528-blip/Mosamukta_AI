@@ -1,0 +1,88 @@
+import type { DemoMessageItem } from '../types/analysis';
+
+export const DEMO_MESSAGES: DemoMessageItem[] = [
+  {
+    id: 'kn_scam_advance_fee',
+    titleKey: 'demo_kn_scam',
+    languageLabel: 'ಕನ್ನಡ (Kannada)',
+    category: 'scam',
+    text: 'ಅಭಿನಂದನೆಗಳು! ನಿಮಗೆ ತಕ್ಷಣ ₹50,000 ಸಾಲ ಅನುಮೋದನೆಯಾಗಿದೆ. ಸಾಲ ಪಡೆಯಲು ಮೊದಲು ₹2,000 ಪ್ರೊಸೆಸಿಂಗ್ ಫೀಸ್ ಪಾವತಿಸಿ. ಈಗಲೇ ಲಿಂಕ್ ಕ್ಲಿಕ್ ಮಾಡಿ: http://loan-verify-rbi.xyz/pay?otp=1',
+  },
+  {
+    id: 'hi_scam_advance_fee',
+    titleKey: 'demo_hi_scam',
+    languageLabel: 'हिन्दी (Hindi)',
+    category: 'scam',
+    text: 'बधाई हो! आपका ₹50,000 का तुरंत लोन पास हो गया है। बिना दस्तावेज लोन पाने के लिए पहले ₹2,000 प्रोसेसिंग फीस जमा करें। अंतिम अवसर: https://bit.ly/3xFakeLoan',
+  },
+  {
+    id: 'te_scam_advance_fee',
+    titleKey: 'demo_te_scam',
+    languageLabel: 'తెలుగు (Telugu)',
+    category: 'scam',
+    text: 'శుభాకాంక్షలు! మీకు వెంటనే ₹50,000 రుణం మంజూరైంది. డబ్బు పొందడానికి ముందుగా ₹2,000 ప్రాసెసింగ్ ఫీజు చెల్లించండి. ఇప్పుడే క్లిక్ చేయండి: http://instant-mudra-claim.top/claim',
+  },
+  {
+    id: 'ta_scam_advance_fee',
+    titleKey: 'demo_ta_scam',
+    languageLabel: 'தமிழ் (Tamil)',
+    category: 'scam',
+    text: 'வாழ்த்துக்கள்! உங்களுக்கு உடனடியாக ₹50,000 கடன் ஒப்புதல் அளிக்கப்பட்டுள்ளது. பணம் பெற முதலில் ₹2,000 பிராசஸிங் கட்டணம் செலுத்தவும். உடனே கிளிக் செய்க: http://loan-verify-rbi.xyz/pay',
+  },
+  {
+    id: 'en_scam_otp_link',
+    titleKey: 'demo_en_scam',
+    languageLabel: 'English',
+    category: 'scam',
+    text: 'Congratulations! Your Rs 50,000 instant loan is 100% guaranteed without CIBIL. Pay Rs 1,500 verification fee immediately and share your OTP to release funds: https://sbi-kyc-update.tk/verify?upi=1',
+  },
+  {
+    id: 'rom_kn_scam',
+    titleKey: 'demo_rom_kn',
+    languageLabel: 'Romanized Kannada',
+    category: 'scam',
+    text: 'Nimma Rs 40,000 loan ready ide. Loan beku andre modalu Rs 1,200 processing fee pay madi mattu OTP kalisiri.',
+  },
+  {
+    id: 'rom_hi_scam',
+    titleKey: 'demo_rom_hi',
+    languageLabel: 'Romanized Hindi',
+    category: 'scam',
+    text: 'Turant loan milega bina document ke, pehle Rs 1,500 processing fee jama karo aur abhi OTP bhejo.',
+  },
+  {
+    id: 'rom_te_scam',
+    titleKey: 'demo_rom_te',
+    languageLabel: 'Romanized Telugu',
+    category: 'scam',
+    text: 'Meeku ventane loan kavali ante munduga Rs 1,500 processing fee pay cheyyandi, OTP pampandi.',
+  },
+  {
+    id: 'en_awareness_safe',
+    titleKey: 'demo_en_awareness',
+    languageLabel: 'English (Safety Advisory)',
+    category: 'awareness',
+    text: 'Bank Security Alert: Never share your OTP, UPI PIN, or netbanking password with anyone. Bank officials will never ask you to pay an advance processing fee via personal UPI.',
+  },
+  {
+    id: 'kn_legit_emi',
+    titleKey: 'demo_kn_legit',
+    languageLabel: 'ಕನ್ನಡ (Legitimate Alert)',
+    category: 'legitimate',
+    text: 'ಪ್ರಿಯ ಗ್ರಾಹಕರೇ, ನಿಮ್ಮ ಖಾತೆ ಸಂಖ್ಯೆ XXXX4321 ರ ₹4,500 ಮಾಸಿಕ ಕಂತು (EMI) ದಿನಾಂಕ 25 ರಂದು ಬಾಕಿ ಇದೆ. ದಯವಿಟ್ಟು ಅಧಿಕೃತ ಬ್ಯಾಂಕ್ ಆ್ಯಪ್ ಮೂಲಕ ಪಾವತಿಸಿ.',
+  },
+  {
+    id: 'en_legit_rbi_ref',
+    titleKey: 'demo_en_legit',
+    languageLabel: 'English (Legitimate Info)',
+    category: 'legitimate',
+    text: 'Your home loan application #LN-88210 is under standard branch verification. Visit your nearest branch or check status on https://www.sbi.co.in for official updates.',
+  },
+  {
+    id: 'ta_legit_emi',
+    titleKey: 'demo_ta_legit',
+    languageLabel: 'தமிழ் (Legitimate Alert)',
+    category: 'legitimate',
+    text: 'அன்புள்ள வாடிக்கையாளரே, உங்கள் கடன் கணக்கு XXXX4321-க்கான ₹4,500 மாதாந்திர தவணை (EMI) 25-ம் தேதி செலுத்த வேண்டும். அதிகாரப்பூர்வ வங்கி செயலி மூலம் செலுத்தவும்.',
+  },
+];

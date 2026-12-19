@@ -15,7 +15,7 @@ import { DEMO_MESSAGES } from '../data/demoMessages';
 import { t } from '../i18n/translations';
 import { analyzeMessageWithGroqApi } from '../services/groqClient';
 import { speakInFemaleVoice, stopSpeaking } from '../services/voiceService';
-import type { GroqMessageAnalysisResponse, RiskCategory, UILanguage } from '../types/analysis';
+import type { DemoMessageItem, GroqMessageAnalysisResponse, RiskCategory, UILanguage } from '../types/analysis';
 
 interface MessageCheckerProps {
   uiLang: UILanguage;
@@ -158,7 +158,7 @@ export const MessageChecker: React.FC<MessageCheckerProps> = ({
               Select a Synthetic Demo Message (Analyzed Live via Mosamukta AI)
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {DEMO_MESSAGES.map((demo) => (
+              {DEMO_MESSAGES.map((demo: DemoMessageItem) => (
                 <button
                   key={demo.id}
                   type="button"
