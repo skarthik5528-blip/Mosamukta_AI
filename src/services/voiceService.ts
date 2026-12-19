@@ -1,4 +1,5 @@
 import type { UILanguage } from '../types/analysis';
+import { getApiBaseUrl } from './groqClient';
 
 const LANG_CODES: Record<UILanguage, string[]> = {
   en: ['en-IN', 'en-GB', 'en-US', 'en'],
@@ -154,6 +155,9 @@ export function selectFemaleVoice(
 }
 
 let cachedVoices: SpeechSynthesisVoice[] = [];
+let activeAudio: HTMLAudioElement | null = null;
+let activeObjectUrl: string | null = null;
+let activeTtsAbort: AbortController | null = null;
 
 if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
   cachedVoices = window.speechSynthesis.getVoices();
@@ -172,6 +176,30 @@ function getVoicesSync(): SpeechSynthesisVoice[] {
     return immediate;
   }
   return cachedVoices;
+}
+
+function cleanupActiveAudio(): void {
+  if (activeTtsAbort) {
+    activeTtsAbort.abort();
+    activeTtsAbort = null;
+  }
+  if (activeAudio) {
+    try {
+      activeAudio.pause();
+      activeAudio.src = '';
+    } catch {
+      // Ignore cleanup errors
+    }
+    activeAudio = null;
+  }
+  if (activeObjectUrl) {
+    try {
+      URL.revokeObjectURL(activeObjectUrl);
+    } catch {
+      // Ignore revoke errors
+    }
+    activeObjectUrl = null;
+  }
 }
 
 export interface SpeakResult {
@@ -214,7 +242,7 @@ export function speakInFemaleVoice(
       voiceName: null,
       spokenLang: targetLang,
       voiceUnavailable: true,
-      fallbackMessage: `No ${langLabel} voice is available in your browser/OS. Please install a ${langLabel} speech voice or read the ${langLabel} text on screen.`,
+      fallbackMessage: `No ${langLabel} voice is available in your browser/OS. Please configure Cloud TTS (SARVAM_API_KEY or GOOGLE_TTS_API_KEY) on the server or read the ${langLabel} text on screen.`,
     };
   }
 
@@ -238,7 +266,116 @@ export function speakInFemaleVoice(
   };
 }
 
+function base64ToBlob(base64: string, mimeType: string): Blob {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: mimeType });
+}
+
+export async function speakWithCloudTts(
+  text: string,
+  uiLang: UILanguage,
+  onEnd?: () => void
+): Promise<SpeakResult> {
+  stopSpeaking();
+  const targetLang = detectSpeechLanguage(text, uiLang);
+  const spokenText = cleanTextForSpeech(text);
+
+  if (!spokenText) {
+    onEnd?.();
+    return {
+      voiceName: null,
+      spokenLang: targetLang,
+      voiceUnavailable: true,
+      fallbackMessage: 'Nothing to speak.',
+    };
+  }
+
+  const controller = new AbortController();
+  activeTtsAbort = controller;
+
+  try {
+    const res = await fetch(`${getApiBaseUrl()}/api/tts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: spokenText, lang: targetLang }),
+      signal: controller.signal,
+    });
+
+    if (controller.signal.aborted) {
+      return { voiceName: null, spokenLang: targetLang, voiceUnavailable: false };
+    }
+
+    const json = (await res.json()) as {
+      ok?: boolean;
+      code?: string;
+      error?: string;
+      audioBase64?: string;
+      mimeType?: string;
+      provider?: string;
+    };
+
+    if (res.ok && json.ok && json.audioBase64) {
+      const blob = base64ToBlob(json.audioBase64, json.mimeType || 'audio/mpeg');
+      const objectUrl = URL.createObjectURL(blob);
+      activeObjectUrl = objectUrl;
+      const audio = new Audio(objectUrl);
+      activeAudio = audio;
+
+      const handleFinish = () => {
+        if (activeObjectUrl === objectUrl) {
+          URL.revokeObjectURL(objectUrl);
+          activeObjectUrl = null;
+        }
+        if (activeAudio === audio) {
+          activeAudio = null;
+        }
+        onEnd?.();
+      };
+
+      audio.onended = handleFinish;
+      audio.onerror = handleFinish;
+
+      await audio.play();
+      return {
+        voiceName: `Cloud TTS (${json.provider || 'cloud'})`,
+        spokenLang: targetLang,
+        voiceUnavailable: false,
+      };
+    }
+
+    // If Cloud TTS is not configured on the server, try controlled browser fallback
+    // ONLY when an exact-language browser voice is installed.
+    if (res.status === 503 || json.code === 'TTS_NOT_CONFIGURED') {
+      return speakInFemaleVoice(text, targetLang, onEnd);
+    }
+
+    onEnd?.();
+    return {
+      voiceName: null,
+      spokenLang: targetLang,
+      voiceUnavailable: true,
+      fallbackMessage: json.error || 'Cloud TTS failed to generate speech.',
+    };
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      onEnd?.();
+      return { voiceName: null, spokenLang: targetLang, voiceUnavailable: false };
+    }
+    // Network error reaching /api/tts: allow controlled browser fallback ONLY if exact language voice exists
+    return speakInFemaleVoice(text, targetLang, onEnd);
+  } finally {
+    if (activeTtsAbort === controller) {
+      activeTtsAbort = null;
+    }
+  }
+}
+
 export function stopSpeaking(): void {
+  cleanupActiveAudio();
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     window.speechSynthesis.cancel();
   }

@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import { extractDocumentText, formatFileSize, type ExtractedDocument } from '../services/documentExtractor';
 import { sendChatMessageToGroqApi, type ChatTurn } from '../services/groqClient';
-import { detectSpeechLanguage, speakInFemaleVoice, stopSpeaking } from '../services/voiceService';
+import { detectSpeechLanguage, speakWithCloudTts, stopSpeaking } from '../services/voiceService';
 import type { UILanguage } from '../types/analysis';
 import { CameraCaptureModal } from './CameraCaptureModal';
 import { MarkdownRenderer } from './MarkdownRenderer';
@@ -314,7 +314,7 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
     }
   };
 
-  const handleToggleSpeak = (msgId: string, content: string, langOverride?: UILanguage) => {
+  const handleToggleSpeak = async (msgId: string, content: string, langOverride?: UILanguage) => {
     setVoiceError(null);
     if (speakingMsgId === msgId) {
       stopSpeaking();
@@ -322,7 +322,7 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
       return;
     }
     setSpeakingMsgId(msgId);
-    const res = speakInFemaleVoice(content, langOverride || voiceLang, () =>
+    const res = await speakWithCloudTts(content, langOverride || voiceLang, () =>
       setSpeakingMsgId(null)
     );
     if (res.voiceUnavailable && res.fallbackMessage) {
@@ -423,7 +423,7 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
       ]);
       setLastRequestPayload(null);
       if (shouldAutoSpeak) {
-        handleToggleSpeak(replyId, res.reply, effectiveLang);
+        void handleToggleSpeak(replyId, res.reply, effectiveLang);
       }
     } finally {
       abortControllerRef.current = null;
@@ -688,7 +688,7 @@ export const AiAssistantPage: React.FC<AiAssistantPageProps> = ({
                         <div className="flex items-center gap-2">
                           <button
                             type="button"
-                            onClick={() => handleToggleSpeak(msg.id, msg.content)}
+                            onClick={() => void handleToggleSpeak(msg.id, msg.content)}
                             className="inline-flex items-center gap-1 text-[11px] text-slate-500 hover:text-slate-800 cursor-pointer"
                           >
                             {speakingMsgId === msg.id ? (

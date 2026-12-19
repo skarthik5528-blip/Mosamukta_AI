@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { synthesizeMultilingualSpeech } from '../../server/ttsService';
 import {
   detectSpeechLanguage,
   selectFemaleVoice,
   speakInFemaleVoice,
+  speakWithCloudTts,
+  stopSpeaking,
 } from '../services/voiceService';
 
 function mockVoice(name: string, lang: string): SpeechSynthesisVoice {
@@ -31,6 +34,8 @@ describe('Multilingual Female Voice Selection Service', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    delete process.env.SARVAM_API_KEY;
+    delete process.env.GOOGLE_TTS_API_KEY;
   });
 
   it('selects female voices over male voices for English, Kannada, Hindi, Telugu, and Tamil', () => {
@@ -101,7 +106,6 @@ describe('Multilingual Female Voice Selection Service', () => {
 
     expect(spokenUtterances.map((u) => u.lang)).toEqual(['hi-IN', 'te-IN', 'en-IN']);
 
-    // Now test unavailable regional voice -> explicit fallback message, no English speech
     vi.stubGlobal('speechSynthesis', {
       speaking: false,
       pending: false,
@@ -110,8 +114,97 @@ describe('Multilingual Female Voice Selection Service', () => {
       addEventListener: vi.fn(),
       speak: vi.fn(),
     });
-    const missingTe = speakInFemaleVoice('దయచేసి జాగ్రత్తగా ఉండండి.', 'te');
-    expect(missingTe.voiceUnavailable).toBe(true);
-    expect(missingTe.fallbackMessage).toContain('Telugu');
+    const missingKn = speakInFemaleVoice('ನಮಸ್ಕಾರ, ಜಾಗರೂಕರಾಗಿರಿ.', 'kn');
+    expect(missingKn.voiceUnavailable).toBe(true);
+    expect(missingKn.fallbackMessage).toContain('Kannada');
+  });
+
+  it('synthesizes en-IN, hi-IN, te-IN, kn-IN, and ta-IN via Sarvam Cloud TTS and handles errors', async () => {
+    process.env.SARVAM_API_KEY = 'test-sarvam-key-123456';
+    const capturedLocales: string[] = [];
+    const mockFetch = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      const parsed = JSON.parse(String(init?.body || '{}')) as { target_language_code: string };
+      capturedLocales.push(parsed.target_language_code);
+      return new Response(JSON.stringify({ audios: ['SGVsbG8='] }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const samples: Array<[string, 'en' | 'hi' | 'te' | 'kn' | 'ta', string]> = [
+      ['Never share your OTP.', 'en', 'en-IN'],
+      ['अपना ओटीपी किसी को न दें।', 'hi', 'hi-IN'],
+      ['మీ OTP ఎవరికీ చెప్పకండి.', 'te', 'te-IN'],
+      ['ನಿಮ್ಮ OTP ಯಾರಿಗೂ ಹೇಳಬೇಡಿ.', 'kn', 'kn-IN'],
+      ['உங்கள் OTP ஐ யாரிடமும் பகிராதீர்கள்.', 'ta', 'ta-IN'],
+    ];
+
+    for (const [text, lang, expectedLocale] of samples) {
+      const res = await synthesizeMultilingualSpeech({ text, lang }, mockFetch);
+      expect(res.ok).toBe(true);
+      expect(res.provider).toBe('sarvam');
+      expect(res.languageCode).toBe(expectedLocale);
+      expect(res.audioBase64).toBe('SGVsbG8=');
+    }
+    expect(capturedLocales).toEqual(['en-IN', 'hi-IN', 'te-IN', 'kn-IN', 'ta-IN']);
+
+    // Rate-limit handling
+    const rateLimitedFetch = vi.fn(async () => new Response('{}', { status: 429 })) as unknown as typeof fetch;
+    const rlRes = await synthesizeMultilingualSpeech({ text: 'ನಮಸ್ಕಾರ', lang: 'kn' }, rateLimitedFetch);
+    expect(rlRes.ok).toBe(false);
+    expect(rlRes.status).toBe(429);
+    expect(rlRes.code).toBe('TTS_RATE_LIMITED');
+
+    // Missing provider key handling
+    delete process.env.SARVAM_API_KEY;
+    const unconfRes = await synthesizeMultilingualSpeech({ text: 'ನಮಸ್ಕಾರ', lang: 'kn' });
+    expect(unconfRes.ok).toBe(false);
+    expect(unconfRes.status).toBe(503);
+    expect(unconfRes.code).toBe('TTS_NOT_CONFIGURED');
+  });
+
+  it('plays Cloud TTS audio in frontend and revokes object URL on stop/end', async () => {
+    const revokeSpy = vi.fn();
+    const createUrlSpy = vi.fn(() => 'blob:mock-audio-1');
+    const playSpy = vi.fn(async () => {});
+    const pauseSpy = vi.fn();
+
+    vi.stubGlobal('URL', {
+      ...URL,
+      createObjectURL: createUrlSpy,
+      revokeObjectURL: revokeSpy,
+    });
+    vi.stubGlobal(
+      'Audio',
+      class {
+        src = '';
+        onended: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+        play = playSpy;
+        pause = pauseSpy;
+      }
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            ok: true,
+            audioBase64: 'SGVsbG8=',
+            mimeType: 'audio/mpeg',
+            provider: 'sarvam',
+          }),
+          { status: 200 }
+        )
+      )
+    );
+
+    const res = await speakWithCloudTts('ನಿಮ್ಮ ಸಾಲದ ಸಂದೇಶವನ್ನು ಪರಿಶೀಲಿಸಿ.', 'kn');
+    expect(res.voiceUnavailable).toBe(false);
+    expect(res.spokenLang).toBe('kn');
+    expect(res.voiceName).toContain('sarvam');
+    expect(createUrlSpy).toHaveBeenCalledTimes(1);
+    expect(playSpy).toHaveBeenCalledTimes(1);
+
+    stopSpeaking();
+    expect(pauseSpy).toHaveBeenCalledTimes(1);
+    expect(revokeSpy).toHaveBeenCalledWith('blob:mock-audio-1');
   });
 });

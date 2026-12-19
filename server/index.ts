@@ -21,6 +21,7 @@ import {
   INVALID_MESSAGE_USER_PROMPT,
   validateMessageRelevance,
 } from './messageRelevanceService.js';
+import { isCloudTtsConfigured, synthesizeMultilingualSpeech } from './ttsService.js';
 import type { UILanguage } from '../src/types/analysis.js';
 
 function parseUiLang(raw: unknown): UILanguage {
@@ -28,12 +29,22 @@ function parseUiLang(raw: unknown): UILanguage {
   return ['en', 'kn', 'hi', 'te', 'ta'].includes(s) ? (s as UILanguage) : 'en';
 }
 
+const AI_RATE_LIMIT_WINDOW_MS = 60_000;
+const AI_RATE_LIMIT_MAX = 40;
+
 export function createServerApp() {
   const app = express();
-  app.use(express.json({ limit: '6mb' }));
+  app.disable('x-powered-by');
+  app.use(express.json({ limit: '4500kb' }));
 
-  // Production-ready CORS middleware (supports same-origin, ALLOWED_ORIGINS, and localhost dev)
+  const rateLimitStore = new Map<string, number[]>();
+
+  // Security headers + Production-ready CORS middleware
   app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('X-Frame-Options', 'DENY');
+
     const allowedRaw =
       process.env.ALLOWED_ORIGINS ||
       process.env.VITE_PUBLIC_APP_URL ||
@@ -57,7 +68,8 @@ export function createServerApp() {
     const isLocalOrigin = Boolean(
       origin && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)
     );
-    if (origin && (allowedSet.has('*') || allowedSet.has(origin) || isLocalOrigin)) {
+    const allowWildcard = process.env.NODE_ENV !== 'production' && allowedSet.has('*');
+    if (origin && (allowWildcard || allowedSet.has(origin) || isLocalOrigin)) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
@@ -70,13 +82,41 @@ export function createServerApp() {
     next();
   });
 
+  // Rate limit expensive AI, image, and TTS endpoints
+  const enforceAiRateLimit: express.RequestHandler = (req, res, next) => {
+    const ip =
+      String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() ||
+      req.socket.remoteAddress ||
+      'unknown';
+    const now = Date.now();
+    const recent = (rateLimitStore.get(ip) || []).filter(
+      (ts) => now - ts < AI_RATE_LIMIT_WINDOW_MS
+    );
+    if (recent.length >= AI_RATE_LIMIT_MAX) {
+      res.status(429).json({
+        ok: false,
+        code: 'RATE_LIMITED',
+        error: 'Too many requests. Please wait a moment before trying again.',
+      });
+      return;
+    }
+    recent.push(now);
+    rateLimitStore.set(ip, recent);
+    next();
+  };
+
+  app.use(['/api/ai', '/api/analyze', '/api/tts', '/api/test-connection'], enforceAiRateLimit);
+
   const handleHealth = (_req: express.Request, res: express.Response) => {
     const { textModel, visionModel } = getConfiguredModels();
+    const tts = isCloudTtsConfigured();
     res.status(200).json({
       success: true,
       status: 'healthy',
       message: 'Mosamukta AI backend is running.',
       groqConfigured: isGroqKeyConfigured(),
+      ttsConfigured: tts.configured,
+      ttsProvider: tts.provider,
       textModel,
       visionModel,
     });
@@ -278,6 +318,30 @@ export function createServerApp() {
     res.json({ ok: true, data: result.data, rateLimitInfo: result.rateLimitInfo });
   });
 
+  app.post('/api/tts', async (req, res) => {
+    const body = req.body as { text?: unknown; lang?: unknown };
+    const result = await synthesizeMultilingualSpeech({
+      text: body?.text,
+      lang: body?.lang,
+    });
+    if (!result.ok) {
+      res.status(result.status).json({
+        ok: false,
+        code: result.code,
+        languageCode: result.languageCode,
+        error: result.errorMessage,
+      });
+      return;
+    }
+    res.status(200).json({
+      ok: true,
+      audioBase64: result.audioBase64,
+      mimeType: result.mimeType,
+      provider: result.provider,
+      languageCode: result.languageCode,
+    });
+  });
+
   app.use('/api/feed', createFeedRouter());
 
   // Never let unknown /api/* routes fall through to the SPA fallback
@@ -324,6 +388,19 @@ export function createServerApp() {
       res: express.Response,
       _next: express.NextFunction
     ) => {
+      if (err instanceof SyntaxError && 'body' in err) {
+        res.status(400).json({ ok: false, code: 'INVALID_JSON', error: 'Malformed JSON request body.' });
+        return;
+      }
+      const statusErr = (err as { status?: number; type?: string } | null)?.status;
+      if (statusErr === 413 || (err as { type?: string } | null)?.type === 'entity.too.large') {
+        res.status(413).json({
+          ok: false,
+          code: 'PAYLOAD_TOO_LARGE',
+          error: 'Request payload exceeds the 4.5 MB limit.',
+        });
+        return;
+      }
       const msg = err instanceof Error ? err.message : 'Internal server error';
       console.error(`[Mosamukta Backend Error] ${req.method} ${req.path}: ${msg}`);
       if (!res.headersSent) {
